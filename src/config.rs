@@ -56,6 +56,8 @@ pub struct Setting {
     pub deny_on_error: bool,
     #[serde(default)]
     pub exclude_uids: Vec<u32>,
+    #[serde(default = "timeout_sec")]
+    pub timeout_sec: u16,
 }
 
 // RH系だと違ったりするらしい
@@ -70,12 +72,17 @@ fn max_connection() -> usize {
     20
 }
 
+fn timeout_sec() -> u16 {
+    5
+}
+
 #[derive(clap::Parser)]
 pub struct Args {
     pub config: PathBuf,
 }
 
 pub struct Config {
+    pub timeout_sec: u16,
     pub uids: Vec<u32>,
     pub my_pid: u32,
     pub clamd_pid: AtomicU32,

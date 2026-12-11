@@ -47,6 +47,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let cfg = config::Config {
+        timeout_sec: setting.timeout_sec,
         uids: setting.exclude_uids,
         my_pid: process::id(),
         clamd_pid,
@@ -120,6 +121,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Some(mp),
             )
             .or_else(|e| match e {
+                // FUSEをmarkしようとするとEACCESになる
                 nix::errno::Errno::EACCES => {
                     println!("Warn: fanotify_mark({}) returned EACCES", mp.display());
                     Ok(())

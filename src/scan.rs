@@ -57,7 +57,7 @@ pub async fn scan(
         .await
         .map_err(|e| format!("Failed to create connection: {e}"))?;
     tokio::time::timeout(
-        std::time::Duration::from_secs(5),
+        std::time::Duration::from_secs(cfg.timeout_sec.into()),
         send_fildes(&mut conn, fd),
     )
     .await
