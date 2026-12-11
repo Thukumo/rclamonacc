@@ -30,7 +30,7 @@ async fn job(fd: BorrowedFd<'_>, cfg: Arc<config::Config>) -> Option<Response> {
                         Some(Response::FAN_DENY)
                     } else {
                         // ERROR
-                        eprintln!("Error Responce: {resp}");
+                        eprintln!("Error Response: {resp}");
                         None
                     }
                 }
