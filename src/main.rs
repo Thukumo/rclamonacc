@@ -131,7 +131,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         res = job::event_loop(fanotify, cfg.clone()) =>
             res
         ,
-        res = job::watch_pid_file(pid_path, cfg.clone()) =>
+        res = job::watch_pid_file(pid_path, cfg) =>
             res
     }
 }

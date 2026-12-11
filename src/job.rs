@@ -5,12 +5,10 @@ use nix::{
     sys::fanotify::{Fanotify, FanotifyResponse, MarkFlags, MaskFlags, Response},
 };
 use std::{
-    fs,
-    io::Write as _,
-    mem::MaybeUninit,
+    fs::{self, read_link, symlink_metadata},
     os::{
         fd::{AsRawFd as _, BorrowedFd},
-        unix::ffi::OsStrExt,
+        unix::{ffi::OsStrExt, fs::MetadataExt},
     },
     path::{Path, PathBuf},
     sync::Arc,
@@ -64,61 +62,40 @@ fn determine_status(cfg: &Arc<config::Config>, fd: BorrowedFd<'_>, pid: u32) -> 
     if pid == cfg.clamd_pid.load(std::sync::atomic::Ordering::Relaxed) || pid == cfg.my_pid {
         Status::Allowed
     } else {
-        let mut file_path = [MaybeUninit::<u8>::uninit(); 4096];
-        let len = unsafe {
-            let mut path = [0u8; 32];
-            let len = path.len();
-            write!(&mut path[..len - 1], "/proc/self/fd/{}", fd.as_raw_fd()).unwrap_unchecked();
-
-            libc::readlink(
-                path.as_ptr().cast::<libc::c_char>(),
-                file_path.as_mut_ptr().cast::<libc::c_char>(),
-                file_path.len(),
-            )
+        let file_path = match read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())) {
+            Ok(path) => path.into_os_string().into_encoded_bytes(),
+            Err(e) => {
+                eprintln!("Failed to get file path: {e}");
+                return Status::Error;
+            }
         };
-        if len <= 0 {
-            eprintln!(
-                "Failed to get file path: {:?}",
-                std::io::Error::last_os_error()
-            );
-            Status::Error
-        } else {
-            let file_path = unsafe {
-                std::slice::from_raw_parts(file_path.as_ptr().cast::<u8>(), len.unsigned_abs())
-            };
-            if cfg.dirs.iter().any(|d| file_path.starts_with(d.as_bytes()))
-                && !cfg
-                    .ex_dirs
-                    .iter()
-                    .any(|d| file_path.starts_with(d.as_bytes()))
-            {
-                // 重めなので可能なら飛ばす
-                if cfg.uids.is_empty() {
-                    Status::NeedScan
-                } else {
-                    unsafe {
-                        let mut stat = MaybeUninit::uninit();
-                        let mut path = [0u8; 32];
-                        let len = path.len();
-                        write!(&mut path[..len - 1], "/proc/{pid}").unwrap_unchecked();
-                        let res =
-                            libc::lstat(path.as_ptr().cast::<libc::c_char>(), stat.as_mut_ptr());
 
-                        if res == 0 {
-                            if cfg.uids.contains(&stat.assume_init().st_uid) {
-                                Status::Ignored
-                            } else {
-                                Status::NeedScan
-                            }
+        if cfg.dirs.iter().any(|d| file_path.starts_with(d.as_bytes()))
+            && !cfg
+                .ex_dirs
+                .iter()
+                .any(|d| file_path.starts_with(d.as_bytes()))
+        {
+            // 重めなので可能なら飛ばす
+            if cfg.uids.is_empty() {
+                Status::NeedScan
+            } else {
+                match symlink_metadata(format!("/proc/{pid}")) {
+                    Ok(metadata) => {
+                        if cfg.uids.contains(&metadata.uid()) {
+                            Status::Ignored
                         } else {
-                            eprintln!("lstat failed: {res}");
-                            Status::Error
+                            Status::NeedScan
                         }
                     }
+                    Err(e) => {
+                        eprintln!("lstat failed: {e}");
+                        Status::Error
+                    }
                 }
-            } else {
-                Status::Ignored
             }
+        } else {
+            Status::Ignored
         }
     }
 }
