@@ -7,6 +7,7 @@ use std::{
 use tokio::{
     io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader},
     net::UnixStream,
+    time::Instant,
 };
 
 use crate::config;
@@ -49,23 +50,21 @@ async fn read_response(
     Ok(String::from_utf8(buf)?)
 }
 
-pub async fn scan(cfg: Arc<config::Config>, fd: BorrowedFd<'_>) -> Result<String, String> {
+pub async fn scan(
+    cfg: Arc<config::Config>,
+    fd: BorrowedFd<'_>,
+    deadline: Instant,
+) -> Result<String, String> {
     let mut conn = UnixStream::connect(&cfg.socket_path)
         .await
         .map_err(|e| format!("Failed to create connection: {e}"))?;
-    tokio::time::timeout(
-        std::time::Duration::from_secs(cfg.timeout_sec.into()),
-        send_fildes(&mut conn, fd),
-    )
-    .await
-    .map_err(|e| format!("Send timeout: {e:?}"))?
-    .map_err(|e| format!("Send Error: {e:?}"))?;
+    tokio::time::timeout_at(deadline, send_fildes(&mut conn, fd))
+        .await
+        .map_err(|e| format!("Send timeout: {e:?}"))?
+        .map_err(|e| format!("Send Error: {e:?}"))?;
 
-    tokio::time::timeout(
-        std::time::Duration::from_secs(cfg.timeout_sec.into()),
-        read_response(&mut conn),
-    )
-    .await
-    .map_err(|e| format!("Read timeout: {e:?}"))?
-    .map_err(|e| format!("Read Error: {e:?}"))
+    tokio::time::timeout_at(deadline, read_response(&mut conn))
+        .await
+        .map_err(|e| format!("Read timeout: {e:?}"))?
+        .map_err(|e| format!("Read Error: {e:?}"))
 }

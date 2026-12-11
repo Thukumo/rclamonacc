@@ -47,7 +47,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let cfg = config::Config {
-        timeout_sec: setting.timeout_sec,
+        timeout_ms: setting.timeout_ms,
         uids: setting.exclude_uids,
         my_pid: process::id(),
         clamd_pid,

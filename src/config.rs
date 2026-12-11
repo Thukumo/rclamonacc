@@ -1,4 +1,6 @@
-use std::{ffi::OsString, os::unix::ffi::OsStrExt, path::PathBuf, sync::atomic::AtomicU32};
+use std::{
+    ffi::OsString, num::NonZeroU32, os::unix::ffi::OsStrExt, path::PathBuf, sync::atomic::AtomicU32,
+};
 
 use derive_more::{AsRef, Deref};
 use nix::sys::fanotify::Response;
@@ -48,8 +50,8 @@ pub struct Setting {
     pub deny_on_error: bool,
     #[serde(default)]
     pub exclude_uids: Vec<u32>,
-    #[serde(default = "timeout_sec")]
-    pub timeout_sec: u16,
+    #[serde(default = "timeout_ms")]
+    pub timeout_ms: NonZeroU32,
 }
 
 // RH系だと違ったりするらしい
@@ -64,8 +66,8 @@ fn max_connection() -> usize {
     20
 }
 
-fn timeout_sec() -> u16 {
-    5
+fn timeout_ms() -> NonZeroU32 {
+    NonZeroU32::new(5000).unwrap()
 }
 
 #[derive(clap::Parser)]
@@ -74,7 +76,7 @@ pub struct Args {
 }
 
 pub struct Config {
-    pub timeout_sec: u16,
+    pub timeout_ms: NonZeroU32,
     pub uids: Vec<u32>,
     pub my_pid: u32,
     pub clamd_pid: AtomicU32,
