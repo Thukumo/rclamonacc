@@ -58,7 +58,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             Response::FAN_ALLOW
         },
-        semaphore: Semaphore::new(setting.max_connection),
+        semaphore: Semaphore::new(setting.max_connection.into()),
         socket_path: setting.socket_path,
     };
 

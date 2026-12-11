@@ -1,5 +1,9 @@
 use std::{
-    ffi::OsString, num::NonZeroU32, os::unix::ffi::OsStrExt, path::PathBuf, sync::atomic::AtomicU32,
+    ffi::OsString,
+    num::{NonZeroU32, NonZeroUsize},
+    os::unix::ffi::OsStrExt,
+    path::PathBuf,
+    sync::atomic::AtomicU32,
 };
 
 use derive_more::{AsRef, Deref};
@@ -42,7 +46,7 @@ pub struct Setting {
     #[serde(default = "pid_path")]
     pub pid_path: PathBuf,
     #[serde(default = "max_connection")]
-    pub max_connection: usize,
+    pub max_connection: NonZeroUsize,
     pub directories: Vec<AbsoluteDirPath>,
     #[serde(default)]
     pub exclude_directories: Vec<AbsoluteDirPath>,
@@ -62,8 +66,8 @@ fn pid_path() -> PathBuf {
     "/run/clamav/clamd.pid".into()
 }
 
-fn max_connection() -> usize {
-    20
+fn max_connection() -> NonZeroUsize {
+    NonZeroUsize::new(20).unwrap()
 }
 
 fn timeout_ms() -> NonZeroU32 {
