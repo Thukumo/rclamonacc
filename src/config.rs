@@ -1,9 +1,4 @@
-use std::{
-    ffi::OsString,
-    os::unix::ffi::{OsStrExt, OsStringExt},
-    path::PathBuf,
-    sync::atomic::AtomicU32,
-};
+use std::{ffi::OsString, os::unix::ffi::OsStrExt, path::PathBuf, sync::atomic::AtomicU32};
 
 use derive_more::{AsRef, Deref};
 use nix::sys::fanotify::Response;
@@ -29,14 +24,11 @@ impl<'de> Deserialize<'de> for AbsoluteDirPath {
                 path.display()
             )));
         }
-        let s = path.into_os_string();
-        Ok(Self(if s.as_bytes().ends_with(b"/") {
-            s
-        } else {
-            let mut s = s.into_vec();
-            s.push(b'/');
-            OsString::from_vec(s)
-        }))
+        let mut s = path.into_os_string();
+        if !s.as_bytes().ends_with(b"/") {
+            s.push("/");
+        }
+        Ok(Self(s))
     }
 }
 
