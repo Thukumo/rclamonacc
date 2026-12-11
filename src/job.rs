@@ -35,7 +35,7 @@ async fn job(fd: BorrowedFd<'_>, cfg: Arc<config::Config>) -> Option<Response> {
                     }
                 }
                 Err(e) => {
-                    eprintln!("Failed to scan: {e:?}");
+                    eprintln!("Failed to scan: {e}");
                     None
                 }
             }

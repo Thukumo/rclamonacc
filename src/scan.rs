@@ -49,10 +49,7 @@ async fn read_response(
     Ok(String::from_utf8(buf)?)
 }
 
-pub async fn scan(
-    cfg: Arc<config::Config>,
-    fd: BorrowedFd<'_>,
-) -> Result<String, Box<dyn std::error::Error>> {
+pub async fn scan(cfg: Arc<config::Config>, fd: BorrowedFd<'_>) -> Result<String, String> {
     let mut conn = UnixStream::connect(&cfg.socket_path)
         .await
         .map_err(|e| format!("Failed to create connection: {e}"))?;
@@ -61,15 +58,11 @@ pub async fn scan(
         send_fildes(&mut conn, fd),
     )
     .await
-    .map_err(|e| format!("Send timeout: {e:?}"))
-    .and_then(|inner| inner.map_err(|e| format!("Send Error: {e:?}")))
-    .map_err(Box::<dyn std::error::Error>::from)?;
+    .map_err(|e| format!("Send timeout: {e:?}"))?
+    .map_err(|e| format!("Send Error: {e:?}"))?;
 
-    let resp = tokio::time::timeout(std::time::Duration::from_secs(5), read_response(&mut conn))
+    tokio::time::timeout(std::time::Duration::from_secs(5), read_response(&mut conn))
         .await
-        .map_err(|e| format!("Read timeout: {e:?}"))
-        .and_then(|inner| inner.map_err(|e| format!("Read Error: {e:?}")))
-        .map_err(Box::<dyn std::error::Error>::from)?;
-
-    Ok(resp)
+        .map_err(|e| format!("Read timeout: {e:?}"))?
+        .map_err(|e| format!("Read Error: {e:?}"))
 }
