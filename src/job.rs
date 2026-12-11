@@ -15,9 +15,17 @@ use std::{
 };
 use tokio::io::unix::AsyncFd;
 
-use crate::{config, scan};
+use crate::{
+    config,
+    scan::{self, ScanError},
+};
 
-async fn job(fd: BorrowedFd<'_>, cfg: Arc<config::Config>) -> Option<Response> {
+enum JobError {
+    Timeout,
+    Error,
+}
+
+async fn job(fd: BorrowedFd<'_>, cfg: Arc<config::Config>) -> Result<Response, JobError> {
     let deadline =
         tokio::time::Instant::now() + std::time::Duration::from_millis(cfg.timeout_ms.get().into());
     match tokio::time::timeout_at(deadline, cfg.semaphore.acquire()).await {
@@ -25,30 +33,36 @@ async fn job(fd: BorrowedFd<'_>, cfg: Arc<config::Config>) -> Option<Response> {
             match scan::scan(cfg.clone(), fd, deadline).await {
                 Ok(resp) => {
                     if resp.ends_with("OK") {
-                        Some(Response::FAN_ALLOW)
+                        Ok(Response::FAN_ALLOW)
                     } else if resp.ends_with("FOUND") {
                         // パス出したいかもな
                         println!("Threat detected: {resp}");
-                        Some(Response::FAN_DENY)
+                        Ok(Response::FAN_DENY)
                     } else {
                         // ERROR
                         eprintln!("Error Response: {resp}");
-                        None
+                        Err(JobError::Error)
                     }
                 }
-                Err(e) => {
-                    eprintln!("Failed to scan: {e}");
-                    None
-                }
+                Err(e) => Err(match e {
+                    ScanError::Timeout(ex) => {
+                        eprintln!("Scan timeout: {ex}");
+                        JobError::Timeout
+                    }
+                    ScanError::Io(e) => {
+                        eprintln!("Failed to scan: {e}");
+                        JobError::Error
+                    }
+                }),
             }
         }
         Ok(Err(e)) => {
             eprintln!("Failed to acquire semaphore: {e:?}");
-            None
+            Err(JobError::Error)
         }
         Err(e) => {
             eprintln!("Semaphore timeout: {e:?}");
-            None
+            Err(JobError::Timeout)
         }
     }
 }
@@ -146,7 +160,7 @@ pub async fn event_loop(
                                 let response = job(fd, cfg.clone()).await;
 
                                 // 次に書き込みがあるまでOPEN_PERMイベントを通知しない
-                                let res = if response == Some(Response::FAN_ALLOW) {
+                                let res = if matches!(response, Ok(Response::FAN_ALLOW)) {
                                     fanotify
                                         .get_ref()
                                         .mark(
@@ -161,9 +175,15 @@ pub async fn event_loop(
                                     None
                                 };
 
-                                if let Err(e) = fanotify.get_ref().write_response(
-                                    FanotifyResponse::new(fd, response.unwrap_or(cfg.res_on_error)),
-                                ) {
+                                if let Err(e) =
+                                    fanotify.get_ref().write_response(FanotifyResponse::new(
+                                        fd,
+                                        response.unwrap_or_else(|e| match e {
+                                            JobError::Error => cfg.res_on_error,
+                                            JobError::Timeout => Response::FAN_ALLOW,
+                                        }),
+                                    ))
+                                {
                                     eprintln!("{e}");
                                 }
 

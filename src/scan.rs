@@ -50,21 +50,28 @@ async fn read_response(
     Ok(String::from_utf8(buf)?)
 }
 
+#[derive(Debug)]
+pub enum ScanError {
+    Io(String),
+    Timeout(&'static str),
+}
+
 pub async fn scan(
     cfg: Arc<config::Config>,
     fd: BorrowedFd<'_>,
     deadline: Instant,
-) -> Result<String, String> {
-    let mut conn = UnixStream::connect(&cfg.socket_path)
+) -> Result<String, ScanError> {
+    let mut conn = tokio::time::timeout_at(deadline, UnixStream::connect(&cfg.socket_path))
         .await
-        .map_err(|e| format!("Failed to create connection: {e}"))?;
+        .map_err(|_| ScanError::Timeout("Connection"))?
+        .map_err(|e| ScanError::Io(format!("Connection: {e:?}")))?;
     tokio::time::timeout_at(deadline, send_fildes(&mut conn, fd))
         .await
-        .map_err(|e| format!("Send timeout: {e:?}"))?
-        .map_err(|e| format!("Send Error: {e:?}"))?;
+        .map_err(|_| ScanError::Timeout("Send"))?
+        .map_err(|e| ScanError::Io(format!("Send: {e:?}")))?;
 
     tokio::time::timeout_at(deadline, read_response(&mut conn))
         .await
-        .map_err(|e| format!("Read timeout: {e:?}"))?
-        .map_err(|e| format!("Read Error: {e:?}"))
+        .map_err(|_| ScanError::Timeout("Read"))?
+        .map_err(|e| ScanError::Io(format!("Read Error: {e:?}")))
 }
