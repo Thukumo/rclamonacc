@@ -172,6 +172,16 @@ pub async fn event_loop(
                                         )
                                         .err()
                                 } else {
+                                    if matches!(response, Err(JobError::Error)) {
+                                        eprintln!(
+                                            "Some error occured while processing file: {}",
+                                            read_link(format!("/proc/self/fd/{}", fd.as_raw_fd()))
+                                                .map_or_else(
+                                                    |_| "Unknown file".into(),
+                                                    |s| s.display().to_string()
+                                                )
+                                        );
+                                    }
                                     None
                                 };
 
