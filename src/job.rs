@@ -18,7 +18,12 @@ use tokio::io::unix::AsyncFd;
 use crate::{config, scan};
 
 async fn job(fd: BorrowedFd<'_>, cfg: Arc<config::Config>) -> Option<Response> {
-    match tokio::time::timeout(std::time::Duration::from_secs(5), cfg.semaphore.acquire()).await {
+    match tokio::time::timeout(
+        std::time::Duration::from_secs(cfg.timeout_sec.into()),
+        cfg.semaphore.acquire(),
+    )
+    .await
+    {
         Ok(Ok(_permit)) => {
             match scan::scan(cfg.clone(), fd).await {
                 Ok(resp) => {

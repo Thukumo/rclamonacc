@@ -61,8 +61,11 @@ pub async fn scan(cfg: Arc<config::Config>, fd: BorrowedFd<'_>) -> Result<String
     .map_err(|e| format!("Send timeout: {e:?}"))?
     .map_err(|e| format!("Send Error: {e:?}"))?;
 
-    tokio::time::timeout(std::time::Duration::from_secs(5), read_response(&mut conn))
-        .await
-        .map_err(|e| format!("Read timeout: {e:?}"))?
-        .map_err(|e| format!("Read Error: {e:?}"))
+    tokio::time::timeout(
+        std::time::Duration::from_secs(cfg.timeout_sec.into()),
+        read_response(&mut conn),
+    )
+    .await
+    .map_err(|e| format!("Read timeout: {e:?}"))?
+    .map_err(|e| format!("Read Error: {e:?}"))
 }
