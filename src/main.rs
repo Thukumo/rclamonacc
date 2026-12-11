@@ -112,20 +112,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     for mp in targets {
         println!("{}", mp.display());
-        fanotify.mark(
-            MarkFlags::FAN_MARK_ADD | MarkFlags::FAN_MARK_MOUNT,
-            MaskFlags::FAN_OPEN_PERM,
-            unsafe { BorrowedFd::borrow_raw(libc::AT_FDCWD) },
-            Some(mp),
-        )?;
+        fanotify
+            .mark(
+                MarkFlags::FAN_MARK_ADD | MarkFlags::FAN_MARK_MOUNT,
+                MaskFlags::FAN_OPEN_PERM,
+                unsafe { BorrowedFd::borrow_raw(libc::AT_FDCWD) },
+                Some(mp),
+            )
+            .or_else(|e| match e {
+                nix::errno::Errno::EACCES => {
+                    println!("Warn: fanotify_mark({}) returned EACCES", mp.display());
+                    Ok(())
+                }
+                _ => Err(e),
+            })?;
     }
     tokio::select! {
-        res = job::event_loop(fanotify, cfg.clone()) => {
-            res?;
-        },
-        res = job::watch_pid_file(pid_path, cfg.clone()) => {
-            res?;
-        }
+        res = job::event_loop(fanotify, cfg.clone()) =>
+            res
+        ,
+        res = job::watch_pid_file(pid_path, cfg.clone()) =>
+            res
     }
-    Ok(())
 }
